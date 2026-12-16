@@ -983,7 +983,8 @@ const PRIMARY_CARE_DIRECTORY = (() => {
   })
   // The name search demo: four providers named Mary Poppins across the
   // specialties that bill Primary Care Visit. The primary care MD practices at
-  // two locations in 10001, both priced above the $0 options nearby.
+  // two locations in 10001, both priced above the $0 options nearby. The other
+  // Mary Poppins providers price high so none of them lead a Primary Care search.
   const site = (key, name, street, city, zip, lat, lng, level) =>
     at({ id: `pc-loc-${key}`, name, street, city, zip, lat, lng, kinds: ['primaryCare'], phone: phoneFor(key), focus: [] }, level)
   providers.push(
@@ -997,17 +998,17 @@ const PRIMARY_CARE_DIRECTORY = (() => {
     {
       id: 'pc-prov-mary-poppins-peds', name: 'Mary Poppins', degrees: 'MD', gender: 'female', specialty: S.pediatrics,
       sites: [
-        site('poppins-3', 'Garment District Pediatrics', '224 W 35th St', 'New York', '10001', 40.7517, -73.9918, 0),
-        site('poppins-4', 'Chelsea Pediatric Associates', '214 W 17th St', 'New York', '10011', 40.7404, -73.9990, 2),
+        site('poppins-3', 'Garment District Pediatrics', '224 W 35th St', 'New York', '10001', 40.7517, -73.9918, 4),
+        site('poppins-4', 'Chelsea Pediatric Associates', '214 W 17th St', 'New York', '10011', 40.7404, -73.9990, 4),
       ],
     },
     {
       id: 'pc-prov-mary-poppins-np', name: 'Mary Poppins', degrees: 'NP', gender: 'female', specialty: S.geriatrics,
-      sites: [site('poppins-5', 'Murray Hill Senior Care', '155 E 38th St', 'New York', '10016', 40.7487, -73.9767, 1)],
+      sites: [site('poppins-5', 'Murray Hill Senior Care', '155 E 38th St', 'New York', '10016', 40.7487, -73.9767, 4)],
     },
     {
       id: 'pc-prov-mary-j-poppins', name: 'Mary J. Poppins', degrees: 'DO', gender: 'female', specialty: S.primaryCare,
-      sites: [site('poppins-6', 'Brooklyn Heights Internal Medicine', '142 Joralemon St', 'Brooklyn', '11201', 40.6926, -73.9927, 0)],
+      sites: [site('poppins-6', 'Brooklyn Heights Internal Medicine', '142 Joralemon St', 'Brooklyn', '11201', 40.6926, -73.9927, 4)],
     },
   )
   for (const p of providers) p.locations = p.sites.map((s) => s.location)

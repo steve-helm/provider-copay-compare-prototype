@@ -198,6 +198,17 @@
   .steer-dock .steer-form { margin-top: 14px; }
   @media (max-width: 639px) { .steer-dock .steer-icon { display: none; } .steer-dock .steer-card { padding: 14px 16px; } }
   @media (prefers-reduced-motion: reduce) { .steer-dock-inner { transition: none; } }
+  .steer-collapse { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; margin: -4px -6px 0 0; padding: 4px 8px; border-radius: 6px; font-size: 13px; font-weight: 500; color: rgba(255,255,255,.85); }
+  .steer-collapse:hover { background: rgba(255,255,255,.1); color: #fff; }
+  .steer-collapse .icon { width: 14px; height: 14px; transform: rotate(180deg); transition: transform .2s; }
+  .steer-dock.collapsed .steer-collapse .icon { transform: none; }
+  .steer-dock.collapsed .steer-card { padding: 10px 16px; }
+  .steer-dock.collapsed .steer-head { align-items: center; }
+  .steer-dock.collapsed .steer-icon { width: 32px; height: 32px; }
+  .steer-dock.collapsed .steer-icon .icon { width: 16px; height: 16px; }
+  .steer-dock.collapsed .steer-card h3 { font-size: 16px; line-height: 24px; }
+  .steer-dock.collapsed .lede, .steer-dock.collapsed .steer-form { display: none; }
+  .steer-dock.collapsed .steer-collapse { margin: 0; }
   #map { width: 100%; height: 100%; }
   .crumbs { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
   .crumbs button:hover { color: var(--grey-900); }
@@ -398,13 +409,21 @@
 
   /* Summary card above a provider's copay results */
   .mine { margin-top: 12px; border-radius: 8px; border: 1px solid var(--purple-100); background: var(--purple-50); padding: 14px 16px; }
-  .mine-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
-  .mine-head h3 { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--grey-900); }
-  .mine-head p { margin: 0; font-size: 12px; color: var(--grey-500); }
-  .mine-sites { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-  .mine-sites li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; line-height: 20px; color: var(--grey-700); }
-  .mine-sites .site { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mine-sites .amt { font-weight: 700; color: var(--grey-900); min-width: 32px; text-align: right; }
+  .mine-eyebrow { margin: 0; font-size: 13px; line-height: 18px; color: var(--grey-600); }
+  .mine-amts { margin: 2px 0 10px; font-size: 22px; line-height: 28px; font-weight: 700; color: var(--grey-900); }
+  .mine-amts span { font-size: 14px; font-weight: 400; color: var(--grey-500); }
+  .strip-dot.low { background: var(--green-600); }
+  .strip-dot.low span { color: var(--green-700); }
+  .save { margin-top: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-radius: 8px; border: 1px solid var(--green-100); background: #fff; padding: 12px; }
+  .save-icon { width: 44px; height: 44px; flex-shrink: 0; border-radius: 999px; background: var(--green-50); color: var(--green-700); display: grid; place-items: center; font-size: 15px; font-weight: 700; }
+  .save-text { flex: 1; min-width: 200px; }
+  .save-text p { margin: 0; font-size: 13px; line-height: 18px; color: var(--grey-600); }
+  .save-text .save-title { font-size: 15px; line-height: 22px; font-weight: 600; color: var(--green-800); }
+  .save.neutral { border-color: var(--grey-100); }
+  .save.neutral .save-title { color: var(--grey-900); }
+  .save-btn { gap: 6px; background: var(--green-700); }
+  .save-btn:hover { background: var(--green-800); }
+  .save-btn .icon { width: 14px; height: 14px; }
 
   /* Pinned result in the SOB line item comparison search */
   .rcard.pinned { border: 2px solid var(--primary); }
@@ -808,9 +827,9 @@ function miles(a, b) {
 // The copay search returns at most this many results; a search that fills it
 // has more options than the member is shown.
 const COPAY_RESULT_LIMIT = 150
-// Distance filter choices, in miles. 50 mi matches shopping-tool's default plan radius.
+// Distance filter choices, in miles.
 const DISTANCE_OPTIONS = [5, 10, 25, 50, 100]
-const DEFAULT_DISTANCE_MI = 50
+const DEFAULT_DISTANCE_MI = 5
 // Specialties that bill the Primary Care Visit SOB line item (helm-taxonomy VRSSLI mappings).
 const PRIMARY_CARE_SPECIALTIES = [S.primaryCare, S.pediatrics, S.geriatrics]
 
@@ -896,17 +915,17 @@ const PRIMARY_CARE_DIRECTORY = (() => {
       focus: [],
     })
   }
-  // Plan levels 0-4 ($0, $15, $40, $60, $85), weighted toward $15, so the
-  // comparison range has a real spread.
+  // Plan levels 0-4 ($0, $15, $40, $60, $85), spread so the first 150
+  // Primary Care results run from $0 up into $85.
   const at = (location, level) => ({ location, level })
   const levelFor = () => {
     const roll = rand()
-    return roll < 0.18 ? 0 : roll < 0.6 ? 1 : roll < 0.84 ? 2 : roll < 0.95 ? 3 : 4
+    return roll < 0.1 ? 0 : roll < 0.35 ? 1 : roll < 0.6 ? 2 : roll < 0.72 ? 3 : 4
   }
   const providers = []
   for (const practice of practices) {
     const sameSpecialty = practices.filter((p) => p.specialty === practice.specialty)
-    const count = 2 + Math.floor(rand() * 6)
+    const count = 1 + Math.floor(rand() * 3)
     for (let i = 0; i < count; i++) {
       let first, gender, last
       do {
@@ -1680,12 +1699,17 @@ function verdictFor(range, amount) {
   return { text: amount === range.median ? 'Median nearby' : 'Typical nearby', tone: '' }
 }
 
-/** A slim strip from the lowest to the highest nearby copay, with `amounts` marked on it. */
-function stripHtml(range, amounts) {
+/**
+ * A slim strip from the lowest to the highest nearby copay, with `amounts`
+ * marked on it. `markLow` also calls out the lowest nearby copay in green.
+ */
+function stripHtml(range, amounts, { markLow = false } = {}) {
   const span = range.max - range.min || 1
   const x = (amount) => ((amount - range.min) / span) * 100
+  const mine = new Set(amounts)
   const ticks = range.buckets.map(({ amount }) => `<span class="strip-tick" style="left:${x(amount)}%"></span>`).join('')
-  const dots = [...new Set(amounts)].map((amount) => `<span class="strip-dot" style="left:${x(amount)}%"><span>$${amount}</span></span>`).join('')
+  const low = markLow && !mine.has(range.min) ? `<span class="strip-dot low" style="left:0%"><span>$${range.min}</span></span>` : ''
+  const dots = low + [...mine].map((amount) => `<span class="strip-dot" style="left:${x(amount)}%"><span>$${amount}</span></span>`).join('')
   return `
     <div aria-hidden="true">
       <div class="strip"><span class="strip-track"></span>${ticks}${dots}</div>
@@ -1700,31 +1724,43 @@ const compareButton = (provider, sobLineItem) =>
   `<button type="button" class="cmp-btn" data-compare="${provider.id}">Compare ${esc(shortSob(sobLineItem))} copays${icon('arrowRight')}</button>`
 
 /**
- * The card above a provider's copay results: their copay at each location and
- * where those copays fall among nearby copays for the same SOB line item.
+ * The card above a provider's copay results: their copays, and when nearby
+ * providers charge less for the same SOB line item, a prompt to go compare.
  */
 function providerSummaryHtml() {
   const { results, selection } = state
   const range = nearbyRange(SOB.primaryCare, state.location, state.radius)
   if (!range || !results?.length) return ''
+  const name = providerLabel(selection.provider)
+  const amounts = [...new Set(results.map((r) => r.amount))].sort((a, b) => a - b)
+  const herLow = amounts[0]
+  const herHigh = amounts.at(-1)
+  const cheaper = herLow > range.min
+  const atLow = range.buckets[0].count
+  const savings = herLow === herHigh ? `$${herHigh - range.min} less` : `$${herLow - range.min}–$${herHigh - range.min} less`
   return `
-    <section class="mine" aria-label="${esc(providerLabel(selection.provider))} copays">
-      <div class="mine-head">
-        <h3>${esc(providerLabel(selection.provider))}'s copays</h3>
-        <p>${esc(shortSob(SOB.primaryCare))}</p>
-      </div>
-      <ul class="mine-sites">
-        ${results
-          .map((r) => {
-            const verdict = verdictFor(range, r.amount)
-            return `<li><span class="site">${esc(r.location.name)} · ${milesOf(r)} mi</span>
-              <span class="verdict ${verdict.tone}">${esc(verdict.text)}</span><span class="amt">$${r.amount}</span></li>`
-          })
-          .join('')}
-      </ul>
-      ${stripHtml(range, results.map((r) => r.amount))}
-      ${rangeLine(range)}
-      ${compareButton(selection.provider, SOB.primaryCare)}
+    <section class="mine" aria-label="${esc(name)} copays">
+      <p class="mine-eyebrow">${esc(name)} · ${esc(shortSob(SOB.primaryCare))}</p>
+      <p class="mine-amts">${amounts.map((a) => `$${a}`).join('<span> and </span>')}</p>
+      ${stripHtml(range, amounts, { markLow: cheaper })}
+      ${
+        cheaper
+          ? `<div class="save">
+              <div class="save-icon">$${range.min}</div>
+              <div class="save-text">
+                <p class="save-title">$${range.min} copays are available nearby</p>
+                <p>${countLabel(atLow, 'provider')} within ${state.radius} mi charge $${range.min} for a ${esc(shortSob(SOB.primaryCare))}. That's ${savings} than ${esc(name)}.</p>
+              </div>
+              <button type="button" class="btn save-btn" data-compare="${selection.provider.id}">See $${range.min} options${icon('arrowRight')}</button>
+            </div>`
+          : `<div class="save neutral">
+              <div class="save-text">
+                <p class="save-title">${esc(name)}'s copay is among the lowest nearby</p>
+                <p>Nearby ${esc(shortSob(SOB.primaryCare))} copays run $${range.min}–$${range.max} within ${state.radius} mi.</p>
+              </div>
+              ${compareButton(selection.provider, SOB.primaryCare)}
+            </div>`
+      }
     </section>`
 }
 
@@ -1758,7 +1794,6 @@ function cardHtml(r) {
       <div style="padding:12px 0">
         <div class="rcard ${r.topChoice ? 'top' : ''} ${r.pinned ? 'pinned' : ''} ${state.activeLocationId === r.location.id ? 'active' : ''}">
           <div class="rcard-body">
-            ${r.pinned ? `<div style="margin-bottom:10px"><span class="chip-pinned">${icon('pin')}Pinned · your provider</span></div>` : ''}
             <div class="rcard-top">
               <div style="flex:1">
                 <h3>${esc(r.location.name)}</h3>
@@ -1941,7 +1976,20 @@ const SLIDE_AFTER = 10
 const showsSteer = () => state.capped && !state.selection.pinned
 
 function steerDockHtml() {
-  return `<div class="steer-dock" id="steer-dock"><div class="steer-dock-inner" id="steer" inert>${steerCardInnerHtml()}</div></div>`
+  return `<div class="steer-dock ${state.steerCollapsed ? 'collapsed' : ''}" id="steer-dock"><div class="steer-dock-inner" id="steer" inert>${steerCardInnerHtml()}</div></div>`
+}
+
+/** Collapses the docked banner to its title row, or opens it back up. */
+function setSteerCollapsed(collapsed) {
+  state.steerCollapsed = collapsed
+  const dock = $('steer-dock')
+  if (!dock) return
+  dock.classList.toggle('collapsed', collapsed)
+  const toggle = dock.querySelector('[data-steer-collapse]')
+  toggle.setAttribute('aria-expanded', String(!collapsed))
+  toggle.firstElementChild.textContent = collapsed ? 'Search by name' : 'Hide'
+  $('steer-menu').hidden = true
+  if (!collapsed) setTimeout(() => $('steer-query')?.focus({ preventScroll: true }), 200)
 }
 
 /** Slide-down variant: shows the docked banner once the list is scrolled past result SLIDE_AFTER. */
@@ -1987,10 +2035,13 @@ function steerCardInnerHtml() {
       <div class="steer-card" role="region" aria-labelledby="steer-title">
         <div class="steer-head">
           <div class="steer-icon">${icon('userSearch')}</div>
-          <div>
+          <div style="flex:1">
             <h3 id="steer-title">Looking for a specific provider?</h3>
             <p class="lede">There are more than ${COPAY_RESULT_LIMIT} ${esc(searchedFor(selection).toLowerCase())} options near ${esc(placeOf(location))}. If you are looking for copays for a specific provider, try searching for them by name.</p>
           </div>
+          <button type="button" class="steer-collapse" data-steer-collapse aria-expanded="${!state.steerCollapsed}" aria-controls="steer-form">
+            <span>${state.steerCollapsed ? 'Search by name' : 'Hide'}</span>${icon('chevronDown')}
+          </button>
         </div>
         <form class="steer-form" id="steer-form" autocomplete="off">
           <label class="steer-input">
@@ -2081,7 +2132,9 @@ els.resultsList.addEventListener('submit', (e) => {
 els.resultsList.addEventListener('click', (e) => {
   const pick = e.target.closest('[data-steer-pick]')
   if (pick) return pickSteerProvider(pick.dataset.steerPick)
+  if (e.target.closest('[data-steer-collapse]')) return setSteerCollapsed(!state.steerCollapsed)
   if (e.target.closest('[data-steer-jump]')) {
+    if (state.steerCollapsed) setSteerCollapsed(false)
     setTimeout(() => $('steer-query')?.focus({ preventScroll: true }), 350)
   }
   if (e.target.closest('[data-back-to]')) {

@@ -17,7 +17,7 @@
   - The main search matches provider names ("Mary Poppins") as well as care.
   - A provider's copay results open with a summary card, and their map pins
     open a popup, showing where each copay falls in the range for the same SOB
-    line item within COMPARE_RADIUS_MI of the member. Both link to that SOB
+    line item within the selected distance. Both link to that SOB
     line item search with the provider's locations pinned on top.
   Everything is mocked in this file: the typeahead response, the copay results,
   and the provider directory. No backend is called.
@@ -70,7 +70,7 @@
 
   /* Header */
   .page-top { position: sticky; top: 0; z-index: 1000; }
-  .header { height: var(--header-h); background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 1px 3px rgba(0,0,0,.1); padding: 0 24px; display: flex; align-items: center; gap: 16px; }
+  .header { height: 96px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 1px 3px rgba(0,0,0,.1); padding: 0 24px; display: flex; align-items: center; gap: 16px; }
   .logo { display: flex; flex-direction: column; align-items: center; }
   .logo img { width: 148px; height: 30px; object-fit: contain; }
   .logo span { font-size: 8px; font-weight: 500; margin-top: 2px; }
@@ -415,11 +415,42 @@
   .rcard .rcard-amount .delta.less { color: var(--green-700); }
   .rcard .rcard-amount .delta.more { color: var(--orange-700); }
   .rcard .rcard-amount .delta.same { color: var(--grey-500); }
-  .pinned-note { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 10px 12px; border-radius: 6px; background: var(--purple-50); font-size: 13px; line-height: 18px; color: var(--grey-700); }
-  .pinned-note .icon { margin-top: 1px; color: var(--primary); }
+  .pinned-group { margin-top: 12px; border-radius: 8px; border: 1px solid var(--purple-100); background: var(--purple-50); }
+  .pinned-toggle { width: 100%; display: flex; align-items: center; gap: 8px; padding: 12px 14px; font-size: 14px; line-height: 20px; color: var(--grey-900); }
+  .pinned-toggle > .icon { color: var(--primary); }
+  .pinned-toggle .pinned-text { flex: 1; min-width: 0; }
+  .pinned-toggle .pinned-text b { font-weight: 600; }
+  .pinned-toggle .pinned-action { font-size: 13px; font-weight: 500; color: var(--blue-700); }
+  .pinned-toggle:hover .pinned-action { text-decoration: underline; }
+  .pinned-toggle > .icon:last-child { color: var(--grey-500); transition: transform .2s; }
+  .pinned-group.open .pinned-toggle > .icon:last-child { transform: rotate(180deg); }
+  .pinned-cards { padding: 0 12px 4px; gap: 0; }
+
+  /* Distance filter (shopping-tool DistanceFilter) */
+  .filters { margin-top: 16px; display: flex; gap: 8px; }
+  .dist { position: relative; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--grey-300); background: #fff; font-size: 14px; color: var(--grey-900); }
+  .pill:hover { background: var(--grey-50); }
+  .pill b { font-weight: 600; }
+  .pill .icon { width: 14px; height: 14px; }
+  .pill.set { border-color: #3b3bb8; background: var(--purple-50); color: #3b3bb8; }
+  .dist-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; width: 160px; padding: 4px; background: #fff; border: 1px solid var(--grey-100); border-radius: 6px; box-shadow: 0 4px 6px -1px rgba(0,0,0,.1), 0 2px 4px -2px rgba(0,0,0,.1); }
+  .dist-menu button { width: 100%; display: flex; padding: 8px 12px; border-radius: 4px; font-size: 14px; }
+  .dist-menu button:hover { background: var(--accent); }
+  .dist-menu button.on { font-weight: 600; color: var(--primary); }
+
+  /* Header search on results (shopping-tool SearchHeader) */
+  .header-search { display: none; }
+  .header.with-search .header-search { display: flex; flex: 1; max-width: 768px; align-items: flex-start; gap: 12px; margin-left: 16px; }
+  .header-search .field { flex: 1; }
+  .header-search .field.service { flex: 1.7; }
+  .header-search .helper { display: none; }
+  @media (max-width: 1023px) {
+    .header.with-search { height: auto; flex-wrap: wrap; padding: 12px 16px; }
+    .header.with-search .header-search { order: 3; flex-basis: 100%; max-width: none; margin: 0; flex-direction: column; gap: 8px; }
+  }
   .pin.pinned { border-color: var(--primary); background: var(--primary); color: #fff; }
   .pin.pinned:hover, .pin.pinned.active { background: var(--purple-500); border-color: var(--purple-500); }
-  .others-label { margin: 12px 0 0; padding-top: 16px; border-top: 1px dashed var(--grey-200); font-size: 13px; font-weight: 500; color: var(--grey-600); }
   /* Closer to the muted Google Maps style the app uses. */
   .leaflet-tile-pane { filter: grayscale(.85) brightness(1.06) contrast(.92); }
   .results-map { isolation: isolate; z-index: 0; }
@@ -435,6 +466,7 @@
       <img src="assets/acme-health.svg" alt="Acme Health" />
       <span>Powered by Helm.</span>
     </button>
+    <div class="header-search" id="header-search"></div>
     <div class="spacer"></div>
     <div class="user"><span class="name">John Smith</span><span class="avatar">JS</span></div>
   </header>
@@ -776,8 +808,9 @@ function miles(a, b) {
 // The copay search returns at most this many results; a search that fills it
 // has more options than the member is shown.
 const COPAY_RESULT_LIMIT = 150
-// The copay comparison range and the comparison search only count options this close to the member.
-const COMPARE_RADIUS_MI = 3
+// Distance filter choices, in miles. 50 mi matches shopping-tool's default plan radius.
+const DISTANCE_OPTIONS = [5, 10, 25, 50, 100]
+const DEFAULT_DISTANCE_MI = 50
 // Specialties that bill the Primary Care Visit SOB line item (helm-taxonomy VRSSLI mappings).
 const PRIMARY_CARE_SPECIALTIES = [S.primaryCare, S.pediatrics, S.geriatrics]
 
@@ -989,21 +1022,22 @@ function primaryCareCopays(member, providers = PRIMARY_CARE_DIRECTORY) {
   return providers.flatMap((p) => p.sites.map((site) => providerCopay(p, site, member))).sort(byCost)
 }
 
-/** Primary Care Visit copays within the comparison radius, for these specialties. */
-function nearbyCopays(member, specialties = PRIMARY_CARE_SPECIALTIES) {
+/** Primary Care Visit copays within `radius` miles, for these specialties. */
+function nearbyCopays(member, radius, specialties = PRIMARY_CARE_SPECIALTIES) {
   const providers = PRIMARY_CARE_DIRECTORY.filter((p) => specialties.includes(p.specialty))
-  return primaryCareCopays(member, providers).filter((r) => r.distance <= COMPARE_RADIUS_MI)
+  return primaryCareCopays(member, providers).filter((r) => r.distance <= radius)
 }
 
 const rangeCache = new Map()
 /**
- * The spread of copays for an SOB line item within COMPARE_RADIUS_MI of the
+ * The spread of copays for an SOB line item within `radius` miles of the
  * member, or null when the prototype has no directory for that line item.
  */
-function nearbyRange(sobLineItem, member) {
+function nearbyRange(sobLineItem, member, radius) {
   if (sobLineItem !== SOB.primaryCare) return null
-  if (rangeCache.has(member.zip)) return rangeCache.get(member.zip)
-  const amounts = nearbyCopays(member).map((r) => r.amount).sort((a, b) => a - b)
+  const key = `${member.zip}|${radius}`
+  if (rangeCache.has(key)) return rangeCache.get(key)
+  const amounts = nearbyCopays(member, radius).map((r) => r.amount).sort((a, b) => a - b)
   const counts = new Map()
   for (const amount of amounts) counts.set(amount, (counts.get(amount) ?? 0) + 1)
   const range = {
@@ -1015,7 +1049,7 @@ function nearbyRange(sobLineItem, member) {
     buckets: [...counts].map(([amount, count]) => ({ amount, count })),
     amounts,
   }
-  rangeCache.set(member.zip, range)
+  rangeCache.set(key, range)
   return range
 }
 
@@ -1045,12 +1079,13 @@ function searchProviders(query, member, limit = 8) {
     .slice(0, limit)
 }
 
-/** Prices each (specialty, SOB line item) row at up to two nearby locations. */
-function mockCopaySearch(selection, member) {
+/** Prices each (specialty, SOB line item) row at up to two nearby locations, within `radius` miles. */
+function mockCopaySearch(selection, member, radius) {
+  const within = (r) => r.distance <= radius
   return new Promise((resolve) => {
     setTimeout(() => {
       if (selection.provider) {
-        const results = primaryCareCopays(member, [selection.provider])
+        const results = primaryCareCopays(member, [selection.provider]).filter(within)
         results.forEach((r, i) => { r.topChoice = i === 0 })
         return resolve({ results, capped: false })
       }
@@ -1058,8 +1093,8 @@ function mockCopaySearch(selection, member) {
         // The pinned provider's locations lead; every other nearby option for
         // the same SOB line item follows in copay-api order.
         const provider = selection.pinned
-        const pinned = primaryCareCopays(member, [provider]).map((r) => ({ ...r, pinned: true }))
-        const others = nearbyCopays(member, selection.combos.map((c) => c.specialty)).filter((r) => r.provider.id !== provider.id)
+        const pinned = primaryCareCopays(member, [provider]).filter(within).map((r) => ({ ...r, pinned: true }))
+        const others = nearbyCopays(member, radius, selection.combos.map((c) => c.specialty)).filter((r) => r.provider.id !== provider.id)
         const shown = others.slice(0, COPAY_RESULT_LIMIT)
         shown.forEach((r, i) => { r.topChoice = i < 2 })
         return resolve({ results: [...pinned, ...shown], capped: others.length > COPAY_RESULT_LIMIT, total: others.length })
@@ -1067,7 +1102,7 @@ function mockCopaySearch(selection, member) {
       const primaryCare = selection.combos.filter((c) => c.sobLineItem === SOB.primaryCare)
       if (primaryCare.length) {
         const specialties = primaryCare.map((c) => c.specialty)
-        const all = primaryCareCopays(member, PRIMARY_CARE_DIRECTORY.filter((p) => specialties.includes(p.specialty)))
+        const all = primaryCareCopays(member, PRIMARY_CARE_DIRECTORY.filter((p) => specialties.includes(p.specialty))).filter(within)
         const results = all.slice(0, COPAY_RESULT_LIMIT)
         results.forEach((r, i) => { r.topChoice = i < 2 })
         return resolve({ results, capped: all.length > COPAY_RESULT_LIMIT })
@@ -1104,7 +1139,7 @@ function mockCopaySearch(selection, member) {
           })
         }
       }
-      const sorted = [...results.values()].sort(byCost)
+      const sorted = [...results.values()].filter(within).sort(byCost)
       sorted.forEach((r, i) => { r.topChoice = i < 2 })
       resolve({ results: sorted, capped: false })
     }, 900)
@@ -1161,6 +1196,7 @@ const state = {
   view: 'search',
   selection: null,
   location: MEMBER_LOCATIONS[0],
+  radius: DEFAULT_DISTANCE_MI,
   results: null,
   capped: false,
   activeLocationId: null,
@@ -1449,6 +1485,7 @@ function choose(selection) {
   renderTrigger()
   closeCombo()
   els.trigger.focus()
+  if (state.view === 'results') runCopaySearch()
 }
 
 els.trigger.addEventListener('click', () => (combo.open ? closeCombo() : openCombo()))
@@ -1543,6 +1580,7 @@ els.zipPopover.addEventListener('click', (e) => {
   renderZip()
   closeZip()
   renderTrigger()
+  if (state.view === 'results') runCopaySearch()
 })
 
 document.addEventListener('mousedown', (e) => {
@@ -1562,8 +1600,25 @@ document.addEventListener('keydown', (e) => {
 let map = null
 const markers = new Map()
 
+/**
+ * Like shopping-tool's SearchHeader: on results, the care search and zip code
+ * sit in the page header and re-run the search when changed.
+ */
+function placeSearchFields(inHeader) {
+  const slot = $('header-search')
+  if (inHeader) slot.append(els.field, els.zipField)
+  else els.form.insertBefore(els.zipField, els.findCare), els.form.insertBefore(els.field, els.zipField)
+  document.querySelector('.header').classList.toggle('with-search', inHeader)
+  syncHeaderHeight()
+}
+function syncHeaderHeight() {
+  document.documentElement.style.setProperty('--header-h', `${document.querySelector('.header').offsetHeight}px`)
+}
+window.addEventListener('resize', syncHeaderHeight)
+
 function showSearch() {
   state.view = 'search'
+  placeSearchFields(false)
   els.resultsView.hidden = true
   els.searchView.hidden = false
   window.scrollTo({ top: 0 })
@@ -1573,6 +1628,7 @@ async function runCopaySearch() {
   if (!(state.selection && state.location)) return
   closeCombo()
   state.view = 'results'
+  placeSearchFields(true)
   state.results = null
   state.activeLocationId = null
   els.searchView.hidden = true
@@ -1581,7 +1637,7 @@ async function runCopaySearch() {
   els.resultsList.scrollTop = 0
   renderResults()
   const selection = state.selection
-  const { results, capped, total } = await mockCopaySearch(selection, state.location)
+  const { results, capped, total } = await mockCopaySearch(selection, state.location, state.radius)
   if (state.view !== 'results' || state.selection !== selection) return
   state.results = results
   state.capped = capped
@@ -1592,7 +1648,7 @@ async function runCopaySearch() {
 /** What was priced, broadest first: provider or visit reason, specialty, SOB line item. */
 function selectionPath(selection) {
   const unique = (items) => [...new Map(items.map((item) => [item.id, item])).values()]
-  if (selection.pinned) return [selection.title, `vs. ${providerLabel(selection.pinned)}`]
+  if (selection.pinned) return [selection.title]
   return [
     selection.provider && providerLabel(selection.provider),
     selection.visitReason?.name,
@@ -1638,7 +1694,7 @@ function stripHtml(range, amounts) {
 }
 
 const rangeLine = (range) =>
-  `<p class="cmp-line">Nearby range <b>$${range.min}–$${range.max}</b> · median <b>$${range.median}</b> · ${range.count} options within ${COMPARE_RADIUS_MI} mi of ${esc(state.location.zip)}</p>`
+  `<p class="cmp-line">Nearby range <b>$${range.min}–$${range.max}</b> · median <b>$${range.median}</b> · ${range.count} options within ${state.radius} mi of ${esc(state.location.zip)}</p>`
 
 const compareButton = (provider, sobLineItem) =>
   `<button type="button" class="cmp-btn" data-compare="${provider.id}">Compare ${esc(shortSob(sobLineItem))} copays${icon('arrowRight')}</button>`
@@ -1649,7 +1705,7 @@ const compareButton = (provider, sobLineItem) =>
  */
 function providerSummaryHtml() {
   const { results, selection } = state
-  const range = nearbyRange(SOB.primaryCare, state.location)
+  const range = nearbyRange(SOB.primaryCare, state.location, state.radius)
   if (!range || !results?.length) return ''
   return `
     <section class="mine" aria-label="${esc(providerLabel(selection.provider))} copays">
@@ -1674,7 +1730,7 @@ function providerSummaryHtml() {
 
 /** The same comparison for one copay, in a map pin popup. */
 function popupCompareHtml(r) {
-  const range = nearbyRange(r.sobLineItem, state.location)
+  const range = nearbyRange(r.sobLineItem, state.location, state.radius)
   if (!range || r.locationOnly) return ''
   const verdict = verdictFor(range, r.amount)
   const provider = PRIMARY_CARE_DIRECTORY.find((p) => p.id === r.provider.id)
@@ -2035,6 +2091,17 @@ els.resultsList.addEventListener('click', (e) => {
   }
   const compare = e.target.closest('[data-compare]')
   if (compare) startComparison(compare.dataset.compare)
+  if (e.target.closest('[data-pinned-toggle]')) setPinnedOpen(!state.pinnedOpen)
+  if (e.target.closest('[data-dist-toggle]')) {
+    const menu = $('dist-menu')
+    menu.hidden = !menu.hidden
+    e.target.closest('[data-dist-toggle]').setAttribute('aria-expanded', String(!menu.hidden))
+  }
+  const dist = e.target.closest('[data-dist]')
+  if (dist) {
+    state.radius = Number(dist.dataset.dist)
+    runCopaySearch()
+  }
 })
 
 /** Runs the SOB line item search behind a provider's copays, with their locations pinned on top. */
@@ -2042,24 +2109,22 @@ function startComparison(providerId) {
   const provider = PRIMARY_CARE_DIRECTORY.find((p) => p.id === providerId)
   if (!provider) return
   map?.closePopup()
+  state.pinnedOpen = false
   state.selection = selectComparison(provider, state.selection)
   renderTrigger()
   runCopaySearch()
 }
 document.addEventListener('mousedown', (e) => {
+  const dist = $('dist-menu')
+  if (dist && !dist.hidden && !e.target.closest('.dist')) dist.hidden = true
   const menu = $('steer-menu')
   if (menu && !menu.hidden && !$('steer-form').contains(e.target)) menu.hidden = true
 })
 
 function countHtml() {
-  const { results, capped, selection } = state
-  if (selection.pinned) {
-    const pinnedCount = results.filter((r) => r.pinned).length
-    const others = results.length - pinnedCount
-    const name = providerLabel(selection.pinned)
-    return `<p class="typo-subtitle-1">${esc(name)} + ${capped ? `the top ${others} of ${state.total} other options` : countLabel(others, 'other option')} within ${COMPARE_RADIUS_MI} mi</p>
-      <div class="pinned-note">${icon('pin')}<span>${esc(name)}'s ${pinnedCount > 1 ? `${pinnedCount} locations are` : 'location is'} pinned to the top. Every other provider within ${COMPARE_RADIUS_MI} mi of ${esc(state.location.zip)} that offers ${esc(shortSob(SOB.primaryCare))} follows, lowest copay first, with the difference from her lowest copay ($${results[0].amount}).</span></div>`
-  }
+  const { capped } = state
+  // Pinned results sit in their own section and are not counted.
+  const results = state.results.filter((r) => !r.pinned)
   return capped
     ? `<p class="typo-subtitle-1">Showing the top ${results.length} options</p>
        <p class="cap-note">${icon('info')}Your search has more than ${COPAY_RESULT_LIMIT} options. Narrow it down by searching for a provider by name.</p>`
@@ -2067,12 +2132,8 @@ function countHtml() {
 }
 
 function resultsListHtml() {
-  const { results, capped, selection } = state
-  const items = results.map(cardHtml)
-  const pinnedCount = results.filter((r) => r.pinned).length
-  if (pinnedCount && items.length > pinnedCount) {
-    items.splice(pinnedCount, 0, `<li><p class="others-label">Other providers offering ${esc(shortSob(SOB.primaryCare))} nearby</p></li>`)
-  }
+  const { results, selection } = state
+  const items = results.filter((r) => !r.pinned).map(cardHtml)
   const end = showsSteer()
     ? `<div class="end-capped">
         <p class="typo-body-2 muted">You've reached the top ${COPAY_RESULT_LIMIT} results.</p>
@@ -2081,8 +2142,52 @@ function resultsListHtml() {
     : `<p class="end typo-body-2">You've reached the end of the results.</p>`
   return `
     ${selection.provider ? providerSummaryHtml() : ''}
+    ${selection.pinned ? pinnedGroupHtml() : ''}
     <ul class="cards">${items.join('')}</ul>
     ${end}`
+}
+
+/** The pinned provider's copays, collapsed into one banner above the other results. */
+function pinnedGroupHtml() {
+  const pinned = state.results.filter((r) => r.pinned)
+  if (!pinned.length) return ''
+  const open = state.pinnedOpen
+  const low = Math.min(...pinned.map((r) => r.amount))
+  return `
+    <section class="pinned-group ${open ? 'open' : ''}" id="pinned-group">
+      <button type="button" class="pinned-toggle" data-pinned-toggle aria-expanded="${open}" aria-controls="pinned-cards">
+        ${icon('pin')}
+        <span class="pinned-text"><b>${esc(providerLabel(state.selection.pinned))}</b> · ${esc(shortSob(SOB.primaryCare))} · from $${low}</span>
+        <span class="pinned-action">${open ? 'Hide' : 'Show'}</span>${icon('chevronDown')}
+      </button>
+      <ul class="cards pinned-cards" id="pinned-cards" ${open ? '' : 'hidden'}>${pinned.map(cardHtml).join('')}</ul>
+    </section>`
+}
+
+function setPinnedOpen(open) {
+  state.pinnedOpen = open
+  const group = $('pinned-group')
+  if (!group) return
+  group.classList.toggle('open', open)
+  group.querySelector('[data-pinned-toggle]').setAttribute('aria-expanded', String(open))
+  group.querySelector('.pinned-action').textContent = open ? 'Hide' : 'Show'
+  $('pinned-cards').hidden = !open
+}
+
+/** Shopping-tool's Distance filter: a pill that opens the radius choices. */
+function distanceFilterHtml() {
+  const isDefault = state.radius === DEFAULT_DISTANCE_MI
+  return `
+    <div class="filters">
+      <div class="dist">
+        <button type="button" class="pill ${isDefault ? '' : 'set'}" data-dist-toggle aria-haspopup="listbox" aria-expanded="false">
+          <span>Distance</span><b>${state.radius} mi</b>${icon('chevronDown')}
+        </button>
+        <div class="dist-menu" id="dist-menu" role="listbox" hidden>
+          ${DISTANCE_OPTIONS.map((mi) => `<button type="button" role="option" class="${mi === state.radius ? 'on' : ''}" aria-selected="${mi === state.radius}" data-dist="${mi}">${mi} mi</button>`).join('')}
+        </div>
+      </div>
+    </div>`
 }
 
 function backLabel(from) {
@@ -2108,6 +2213,7 @@ function renderResults() {
       <nav class="crumbs" aria-label="Breadcrumb">
         <button type="button" data-nav="home">Home</button>${icon('chevronRight')}${crumbs}
       </nav>
+      ${distanceFilterHtml()}
       <div class="count">${results === null ? '<div class="skeleton" style="height:24px;width:260px"></div>' : countHtml()}</div>
     </div>
     ${
@@ -2149,6 +2255,9 @@ function renderMap() {
   }).bindTooltip('Your location')
   member.addTo(map)
   markers.set('__member', member)
+  L.circle([state.location.lat, state.location.lng], {
+    radius: state.radius * 1609.344, color: '#4848e6', weight: 1, opacity: 0.5, fillOpacity: 0.03, interactive: false,
+  }).addTo(map)
   if (!state.results) {
     map.setView([state.location.lat, state.location.lng], 11)
     return
@@ -2262,6 +2371,7 @@ function openPinPopup(locationId, marker) {
   })
   setActiveLocation(locationId)
   const first = state.results.find((r) => r.location.id === locationId)
+  if (first?.pinned) setPinnedOpen(true)
   if (first) scrollToResult(first.id)
 }
 
